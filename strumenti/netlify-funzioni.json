@@ -1,0 +1,124 @@
+{
+ "functions": {
+  "assistant": "6e38c1d0db41664672c7ca5e19295e5996e12499172a8bf55a7c12d9d3bcd58e",
+  "attachments": "8163d69d6d2180b51250c4d201cd799156a50a6fd6b5ddd18087acc6a327d960",
+  "bottle-photo": "bdbe8eeed4c1ce4887eee602bd2664607a2351c5f30331429efad26f2bcb459a",
+  "data": "f8926d2a79bf3afde2374d84ac2157ab4847d3ccac226ea2a4448f3f892bd2bb",
+  "ingressi": "8878470534ae0bed7948529731424736ddfd13c62a3cd7a11e1f4968a65f0b1f",
+  "invoices": "2b10e99d1654a22486703d66295a22451c4840606cb67b948d6252cd1b529796",
+  "notion-retry": "f1d344f1226f78071ff10572e48b52fd07f56860f17ed436adca5a023d674d76",
+  "notion": "05d74eb77e8c7a1c89af5f2cdf1a836d93849e9990f936a803f65a95abff4336",
+  "pin": "a4dea14fedb8fcd51d87cda63855ab9a40c5b56bc7f311507b2f832925ce0c06",
+  "xceed": "5867ae29273968830220f124567ad2f214b4a144ace6b88f125e288261c082e5"
+ },
+ "functions_config": {
+  "assistant": {
+   "priority": 10,
+   "routes": [
+    {
+     "pattern": "/api/assistant",
+     "literal": "/api/assistant",
+     "methods": [],
+     "prefer_static": false
+    }
+   ]
+  },
+  "attachments": {
+   "priority": 10,
+   "routes": [
+    {
+     "pattern": "/api/allegati",
+     "literal": "/api/allegati",
+     "methods": [],
+     "prefer_static": false
+    }
+   ]
+  },
+  "bottle-photo": {
+   "priority": 10,
+   "routes": [
+    {
+     "pattern": "/api/foto-bottiglia",
+     "literal": "/api/foto-bottiglia",
+     "methods": [],
+     "prefer_static": false
+    }
+   ]
+  },
+  "data": {
+   "priority": 10,
+   "routes": [
+    {
+     "pattern": "/api/data",
+     "literal": "/api/data",
+     "methods": [],
+     "prefer_static": false
+    }
+   ]
+  },
+  "ingressi": {
+   "priority": 10,
+   "routes": [
+    {
+     "pattern": "/api/ingressi",
+     "literal": "/api/ingressi",
+     "methods": [],
+     "prefer_static": false
+    }
+   ]
+  },
+  "invoices": {
+   "priority": 10,
+   "routes": [
+    {
+     "pattern": "/api/invoices",
+     "literal": "/api/invoices",
+     "methods": [],
+     "prefer_static": false
+    }
+   ]
+  },
+  "notion-retry": {
+   "priority": 10
+  },
+  "notion": {
+   "priority": 10,
+   "routes": [
+    {
+     "pattern": "/api/notion",
+     "literal": "/api/notion",
+     "methods": [],
+     "prefer_static": false
+    }
+   ]
+  },
+  "pin": {
+   "priority": 10,
+   "routes": [
+    {
+     "pattern": "/api/pin",
+     "literal": "/api/pin",
+     "methods": [],
+     "prefer_static": false
+    }
+   ]
+  },
+  "xceed": {
+   "priority": 10,
+   "routes": [
+    {
+     "pattern": "/api/xceed",
+     "literal": "/api/xceed",
+     "methods": [],
+     "prefer_static": false
+    }
+   ]
+  }
+ },
+ "function_schedules": [
+  {
+   "name": "notion-retry",
+   "cron": "*/5 * * * *"
+  }
+ ]
+}
