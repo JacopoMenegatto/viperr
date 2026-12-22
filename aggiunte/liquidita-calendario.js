@@ -138,7 +138,7 @@ var vpOut = [[`Personale`], [`Bevande`], [`DJ`], [`Sicurezza`], [`Affitto`], [`U
 function VpPlan({ s, save, date: fixed }) {
   let stats = (0, h.useMemo)(() => _a(s), [s]);
   let blank = { what: ``, label: ``, amount: ``, cost: ``, wd: null, date: fixed || ``, every: `una`, times: 4, sure: !1 };
-  let [dir, setDir] = (0, h.useState)(null), [f, setF] = (0, h.useState)(blank), [busy, setBusy] = (0, h.useState)(!1);
+  let [dir, setDir] = (0, h.useState)(null), [f, setF] = (0, h.useState)(blank), [busy, setBusy] = (0, h.useState)(!1), [old, setOld] = (0, h.useState)(!1);
   let up = p => setF(o => ({ ...o, ...p })), inn = dir === `in`, amount = Math.max(0, vpCents(f.amount)), cost = inn && f.wd !== null ? Math.max(0, vpCents(f.cost)) : 0;
   let open = d => { setDir(d === dir ? null : d); setF({ ...blank, sure: d === `out` }); };
   let night = `Serata ` + (f.what || ``).toLowerCase(), label = f.wd !== null ? night : f.what === `Altro` ? f.label.trim() : f.what;
@@ -148,8 +148,8 @@ function VpPlan({ s, save, date: fixed }) {
       up({ what: name, wd, amount: ok ? vpInput(Math.max(0, Math.round(k.net / 1e3) * 1e3)) : ``, cost: ok ? vpInput(Math.max(0, Math.round(k.cost / 1e3) * 1e3)) : ``, date: fixed || vpNextDay(wd) });
       return;
     }
-    let old = s.cashFlow.entries.filter(x => x.sourceType === `manual` && x.direction === dir && x.label === name).at(-1);
-    up({ what: name, wd: null, cost: ``, amount: old ? vpInput(old.amount) : ``, date: fixed || f.date });
+    let prev = s.cashFlow.entries.filter(x => x.sourceType === `manual` && x.direction === dir && x.label === name).at(-1);
+    up({ what: name, wd: null, cost: ``, amount: prev ? vpInput(prev.amount) : ``, date: fixed || f.date });
   };
   let dates = !f.date ? [] : f.every === `una` ? [f.date] : Array.from({ length: f.times }, (_, i) => f.every === `sett` ? q(f.date, 7 * i) : vpAddMonths(f.date, i));
   let taken = d => s.cashFlow.entries.some(x => x.status === `planned` && x.date === d && x.direction === dir && x.label === label), fresh = dates.filter(d => !taken(d)), dup = dates.length - fresh.length;
@@ -164,9 +164,11 @@ function VpPlan({ s, save, date: fixed }) {
   let when = [[`Oggi`, t], [`Domani`, q(t, 1)], [`Venerdì`, vpNextDay(5)], [`Sabato`, vpNextDay(6)], [`Domenica`, vpNextDay(0)], [`1 del mese`, first], [`Fine mese`, q(first, -1)]];
   return vpEl(`section`, { className: `card vp-plan` },
     vpEl(`div`, { className: `vp-two` },
-      vpEl(`button`, { className: `vp-in` + (inn ? ` on` : ``), 'aria-pressed': inn, onClick: () => open(`in`) }, vpEl(je, { size: 18 }), `Prevedo un incasso`),
-      vpEl(`button`, { className: `vp-out` + (dir === `out` ? ` on` : ``), 'aria-pressed': dir === `out`, onClick: () => open(`out`) }, vpEl(je, { size: 18 }), `Prevedo un costo`)),
-    dir && vpEl(h.Fragment, null,
+      vpEl(`button`, { className: `vp-in` + (inn ? ` on` : ``), 'aria-pressed': inn, onClick: () => open(`in`) }, vpEl(je, { size: 18 }), `Entrata prevista`),
+      vpEl(`button`, { className: `vp-out` + (dir === `out` ? ` on` : ``), 'aria-pressed': dir === `out`, onClick: () => open(`out`) }, vpEl(je, { size: 18 }), `Uscita prevista`)),
+    dir === `out` && vpEl(`div`, { className: `seg vp-src` }, vpEl(`button`, { className: old ? `` : `on`, 'aria-pressed': !old, onClick: () => setOld(!1) }, `Nuova`), vpEl(`button`, { className: old ? `on` : ``, 'aria-pressed': old, onClick: () => setOld(!0) }, `Da quelle da pagare`)),
+    dir === `out` && old && vpEl(VpPick, { s, save, date: fixed, done: () => setDir(null) }),
+    dir && (inn || !old) && vpEl(h.Fragment, null,
       vpEl(`div`, { className: `vp-step` }, inn ? `Da cosa?` : `Per cosa?`),
       vpEl(`div`, { className: `vp-chips` }, (inn ? vpIn : vpOut).filter(x => !fixed || x[1] === undefined || x[1] === vo(fixed)).map(x => chip(f.what === x[0], x[1] !== undefined ? `Serata ` + x[0].toLowerCase() : x[0], () => pick(x), x[0]))),
       f.what === `Altro` && vpEl(`label`, { className: `field`, style: { marginTop: 8 } }, vpEl(`input`, { autoFocus: !0, maxLength: 120, placeholder: inn ? `es. Sponsor` : `es. Riparazione`, 'aria-label': `Descrizione`, value: f.label, onChange: x => up({ label: x.target.value }) })),

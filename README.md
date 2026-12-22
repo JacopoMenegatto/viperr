@@ -14,3 +14,8 @@ Copia esatta del portale pubblicato su Netlify (sito `elemento-viper-club`).
 
 Nessun dato del locale è in questo repository: i dati stanno solo nel portale.
 Token e chiavi non vanno mai messi qui.
+
+## Personale e assistente
+- `aggiunte/personale.js`: gruppi «il 15 / ogni 2 settimane / quando si può / la sera stessa», proposte automatiche e scelta di un costo già da pagare dal calendario. «Ogni 2 settimane» è salvato come `flex` + `nextMonth:false` + `day` 15-28 (lo schema del server non ha un campo suo).
+- `aggiunte/assistente.js`: assistente a voce. Numeri e previsioni si risolvono nel browser; il resto va a `/api/assistant`. Non registra pagamenti.
+- Prova: `node strumenti/prova-personale-voce.js`.

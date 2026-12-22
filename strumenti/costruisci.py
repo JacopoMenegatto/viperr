@@ -34,14 +34,41 @@ swap('c.id===`calendario`&&(0,X.jsx)(xo,{s:y,save:g})', 'c.id===`calendario`&&(0
 swap('(0,X.jsxs)(`section`,{className:`card`,children:[(0,X.jsxs)(`div`,{className:`card-head`,children:[(0,X.jsx)(`h2`,{children:`Uscite`}),(0,X.jsx)(`span`,{className:`sub`,children:Y(W(e.outs',
      '(0,X.jsx)(VpPlan,{s:t,save:s,date:e.date},e.date),(0,X.jsxs)(`section`,{className:`card`,children:[(0,X.jsxs)(`div`,{className:`card-head`,children:[(0,X.jsx)(`h2`,{children:`Uscite`}),(0,X.jsx)(`span`,{className:`sub`,children:Y(W(e.outs')
 
-src = (ROOT / 'aggiunte/liquidita-calendario.js').read_text(encoding='utf8')
+# Personale: «ogni due settimane» e pagina divisa per quando si paga
+swap('ta=(e,t)=>({...Qi,...e.preferences.staffPay[t]||{}})', 'ta=(e,t)=>vpPayMode({...Qi,...e.preferences.staffPay[t]||{}})')
+swap('function ra(e,t){let[n,r]=e.date', 'function ra(e,t){if(t.two>=0)return vpTwoDate(e.date,t.two);let[n,r]=e.date')
+swap('(0,X.jsx)(Xi,{title:`Persone`,sub:`Il personale mese per mese: quanto ha fatto ognuno, quanto ha preso e quando lo paghi.`})',
+     '(0,X.jsx)(Xi,{title:`Personale`,sub:`Chi paghi, quanto e quando. Sotto trovi il mese nel dettaglio.`}),(0,X.jsx)(VpStaffPlan,{s:e,save:t})')
+a = js.index('v.groups.length>0&&(0,X.jsxs)(`section`,{className:`card`,style:{marginBottom:16},children:[(0,X.jsx)(`div`,{className:`card-head`,children:(0,X.jsxs)(`h2`,{children:[`Quando si pagano i compensi di `')
+b = js.index('(0,X.jsxs)(`section`,{className:`card`,children:[(0,X.jsxs)(`div`,{className:`card-head`,children:[(0,X.jsx)(`h2`,{children:`Persone`})')
+assert a < b < a + 1500
+js = js[:a] + js[b:]
+a = js.index('(0,X.jsxs)(`div`,{className:`pay-mode`,children:[')
+b = js.index('}),(0,X.jsx)(`td`,{children:n.due?n.mode.mode===`flex`')
+assert a < b < a + 1500
+js = js[:a] + '(0,X.jsx)(VpMode,{s:e,k:n.key,name:n.name,save:t,small:!0})' + js[b:]
+swap('`«Data fissa» sposta i pagamenti nel Calendario al giorno scelto. «Ce la giochiamo» li rende rinviabili in `', '`Il giorno scelto vale anche per le serate future e si vede nel Calendario. «Quando si può» rende i pagamenti rinviabili in `')
+
+# Assistente a voce: pagina, voce di menu e tasto in alto
+swap('vl=[{id:`cruscotto`,label:`Oggi`,icon:xe},', 'vl=[{id:`cruscotto`,label:`Oggi`,icon:xe},{id:`assistente`,label:`Assistente`,icon:VpMic},')
+swap('c.id===`cruscotto`&&(0,X.jsx)(Cl,{s:y})', 'c.id===`cruscotto`&&(0,X.jsx)(Cl,{s:y}),c.id===`assistente`&&(0,X.jsx)(VpAssistant,{s:y,save:g,revision:e.revision})')
+swap('(0,X.jsxs)(`a`,{className:`preview-pill`,href:`/classica/`', 'c.id!==`assistente`&&(0,X.jsx)(`a`,{className:`icon-btn vp-topmic`,href:`#/assistente`,"aria-label":`Parla con Elemento`,title:`Parla con Elemento`,children:(0,X.jsx)(VpMic,{size:17})}),(0,X.jsxs)(`a`,{className:`preview-pill`,href:`/classica/`')
+swap('updated:s.updated??new Date().toISOString()}),m({text:i}),!0', 'updated:s.updated??new Date().toISOString()}),i&&m({text:i}),!0')
+
+# Accesso: se il PIN è giusto ma i dati non si aprono, dirlo invece di restare fermi
+swap('e===`auth`?r(!0):(r(!1),t(e))}catch', 'e===`auth`?r(!0):(r(!1),a(``),t(e))}catch')
+swap('n)return(0,X.jsx)(Sl,{onDone:f});', 'n)return(0,X.jsx)(Sl,{onDone:f,note:i});')
+swap('function Sl({onDone:e}){', 'function Sl({onDone:e,note:vpNote}){')
+swap('a&&(0,X.jsx)(`div`,{className:`err`,role:`alert`,children:a}),(0,X.jsx)(`label`,{className:`sr`,htmlFor:`pin`', '(a||vpNote)&&(0,X.jsx)(`div`,{className:`err`,role:`alert`,children:a||`Il PIN è giusto, ma i dati non si aprono: `+vpNote}),(0,X.jsx)(`label`,{className:`sr`,htmlFor:`pin`')
+
+src = '\n'.join(p.read_text(encoding='utf8') for p in sorted((ROOT / 'aggiunte').glob('*.js')))
 for name in re.findall(r'^(?:var|function) (\w+)', src, re.M):
     if re.search(r'(?<![\w$.])' + name + r'(?![\w$])', (A / 'index-VpStaff2.js').read_text(encoding='utf8')):
         raise SystemExit('Nome già usato nel portale: ' + name)
 swap('function Gc(', src + '\nfunction Gc(')
 
 (A / 'index-Vp3.js').write_text(js, encoding='utf8')
-(A / 'index-Vp3.css').write_text((A / 'index-D1P8OsUv.css').read_text(encoding='utf8') + '\n' + (ROOT / 'aggiunte/liquidita-calendario.css').read_text(encoding='utf8'), encoding='utf8')
+(A / 'index-Vp3.css').write_text((A / 'index-D1P8OsUv.css').read_text(encoding='utf8') + '\n' + '\n'.join(p.read_text(encoding='utf8') for p in sorted((ROOT / 'aggiunte').glob('*.css'))), encoding='utf8')
 html = ROOT / 'sito/index.html'
 t = re.sub(r'/assets/index-[\w]+\.js', '/assets/index-Vp3.js', html.read_text(encoding='utf8'))
 html.write_text(re.sub(r'/assets/index-[\w]+\.css', '/assets/index-Vp3.css', t), encoding='utf8')
