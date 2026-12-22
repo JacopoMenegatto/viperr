@@ -1,44 +1,26 @@
-"""Pubblica la cartella sito/ su Netlify riusando le funzioni già online.
+"""Pubblica sito/ su Netlify in produzione, tenendo le funzioni server già online.
 
-Uso:  NETLIFY_TOKEN=... python3 strumenti/pubblica.py
+Uso: python3 strumenti/pubblica.py        (token in NETLIFY_TOKEN, se non lo mette già il proxy)
 Il token NON va mai scritto in questo repository.
+
+Importante: mai `draft: true`. Una bozza resta nel contesto «deploy-preview» anche dopo la
+pubblicazione, le funzioni non ricevono le chiavi di produzione e il login risponde 503.
 """
-import glob, hashlib, json, os, time, urllib.error, urllib.request
+import hashlib, json, os, re, time, urllib.error, urllib.request
+from pathlib import Path
 
 SITE = 'e1384a96-99ab-46ae-9b48-48ac7cdc346a'
-TOKEN = os.environ['NETLIFY_TOKEN']
 URL = 'https://elemento-viper-club.netlify.app'
-ROOT = os.path.join(os.path.dirname(__file__), '..', 'sito')
-CONF = json.load(open(os.path.join(os.path.dirname(__file__), 'netlify-funzioni.json')))
+ROOT = Path(__file__).resolve().parent.parent / 'sito'
 
 
 def api(method, path, data=None, ct='application/json'):
-    req = urllib.request.Request('https://api.netlify.com/api/v1' + path, method=method, data=data,
-                                 headers={'Authorization': 'Bearer ' + TOKEN, 'Content-Type': ct})
-    with urllib.request.urlopen(req) as r:
+    head = {'Content-Type': ct}
+    if os.environ.get('NETLIFY_TOKEN'):
+        head['Authorization'] = 'Bearer ' + os.environ['NETLIFY_TOKEN']
+    req = urllib.request.Request('https://api.netlify.com/api/v1' + path, method=method, data=data, headers=head)
+    with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read() or b'null')
-
-
-contents = {}
-for f in glob.glob(ROOT + '/**/*', recursive=True):
-    if os.path.isfile(f):
-        contents['/' + os.path.relpath(f, ROOT).replace(os.sep, '/')] = open(f, 'rb').read()
-files = {p: hashlib.sha1(d).hexdigest() for p, d in contents.items()}
-body = {'files': files, 'draft': True, **CONF}
-dep = api('POST', f'/sites/{SITE}/deploys', json.dumps(body).encode())
-by_sha = {s: p for p, s in files.items()}
-for sha in dep.get('required', []):
-    p = by_sha[sha]
-    api('PUT', f"/deploys/{dep['id']}/files{p}", contents[p], 'application/octet-stream')
-    print('caricato', p)
-if dep.get('required_functions'):
-    raise SystemExit('Netlify chiede di ricaricare le funzioni: non pubblico.')
-for _ in range(40):
-    if api('GET', f"/deploys/{dep['id']}")['state'] == 'ready':
-        break
-    time.sleep(3)
-else:
-    raise SystemExit('Versione non pronta: non pubblico.')
 
 
 def login_ok():
@@ -46,7 +28,8 @@ def login_ok():
     req = urllib.request.Request(URL + '/api/pin', data=b'{"pin":"000000"}', method='POST',
                                  headers={'Content-Type': 'application/json', 'Origin': URL})
     try:
-        return urllib.request.urlopen(req, timeout=20).status == 401
+        urllib.request.urlopen(req, timeout=20)
+        return False
     except urllib.error.HTTPError as e:
         return e.code == 401
     except OSError:
@@ -56,11 +39,47 @@ def login_ok():
 if not login_ok():
     raise SystemExit('Il login non risponde già adesso: non pubblico.')
 prima = api('GET', f'/sites/{SITE}')['published_deploy']['id']
-api('POST', f"/sites/{SITE}/deploys/{dep['id']}/restore")
-time.sleep(8)
-if not login_ok():
-    time.sleep(8)
-    if not login_ok():
-        api('POST', f'/sites/{SITE}/deploys/{prima}/restore')
-        raise SystemExit(f'Il login non rispondeva: ho rimesso la versione di prima ({prima}).')
-print('pubblicato', dep['id'], '- prima era', prima)
+base = api('GET', f'/deploys/{prima}')
+files = {f['id']: f['sha'] for f in api('GET', f'/deploys/{prima}/files?per_page=1000')}
+html = (ROOT / 'index.html').read_text(encoding='utf8')
+nuovi = {'/index.html': ROOT / 'index.html'}
+for p in re.findall(r'(?:src|href)="(/assets/[^"]+)"', html):
+    nuovi[p] = ROOT / p[1:]
+data = {p: f.read_bytes() for p, f in nuovi.items()}
+sha = {p: hashlib.sha1(d).hexdigest() for p, d in data.items()}
+files.update(sha)
+fn = base['available_functions']
+body = {
+    'files': files, 'draft': False,
+    'functions': {f['n']: f['d'] for f in fn},
+    'functions_config': {f['n']: {'priority': f['p'], 'routes': [
+        {'pattern': r['p'], 'literal': r['l'], 'methods': r['m'] or [], 'prefer_static': r['ps']} for r in f.get('ro') or []]} for f in fn if f.get('ro')},
+    'function_schedules': base.get('function_schedules') or [{'name': 'notion-retry', 'cron': '*/5 * * * *'}],
+}
+dep = api('POST', f'/sites/{SITE}/deploys', json.dumps(body).encode())
+if dep.get('required_functions'):
+    raise SystemExit('Netlify chiede di ricaricare le funzioni: mi fermo, online resta la versione di prima.')
+print('creata', dep['id'], dep.get('context'))
+by_sha = {s: p for p, s in sha.items()}
+for s in dep.get('required') or []:
+    api('PUT', f"/deploys/{dep['id']}/files{by_sha[s]}", data[by_sha[s]], 'application/octet-stream')
+    print('caricato', by_sha[s])
+for _ in range(20):
+    stato = api('GET', f"/deploys/{dep['id']}")
+    if stato['state'] in ('ready', 'error'):
+        break
+    time.sleep(2)
+if stato['state'] != 'ready':
+    raise SystemExit(f"Stato {stato['state']}: online resta la versione di prima ({prima}).")
+ok = False
+for _ in range(4):
+    time.sleep(4)
+    online = api('GET', f'/sites/{SITE}')['published_deploy']['id']
+    ok = online == dep['id'] and login_ok()
+    if ok:
+        break
+if not ok:
+    api('POST', f'/sites/{SITE}/deploys/{prima}/restore')
+    time.sleep(4)
+    raise SystemExit(f'Il login non rispondeva: rimessa la versione di prima ({prima}), login ok: {login_ok()}')
+print('pubblicato', dep['id'], stato.get('context'), '- prima era', prima)

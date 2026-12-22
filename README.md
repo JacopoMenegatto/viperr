@@ -8,7 +8,6 @@ Copia esatta del portale pubblicato su Netlify (sito `elemento-viper-club`).
   (parte da `index-VpStaff2.js` e scrive `index-Vp3.js` e `index-Vp3.css`).
 - `strumenti/pubblica.py` – pubblica `sito/` mantenendo le funzioni server già online;
   se dopo la pubblicazione il login non risponde, rimette da solo la versione di prima.
-- `strumenti/netlify-funzioni.json` – impronte e rotte delle funzioni server (nessun segreto).
 - `strumenti/prova-liquidita.js` – prova di contanti, banche e calendario con dati finti (porta 4181).
 - `strumenti/prova-locale.js` – prova con Playwright e dati finti
   (servire `sito/` con `python3 -m http.server 4180`).
