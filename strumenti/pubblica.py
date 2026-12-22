@@ -71,6 +71,9 @@ for p in re.findall(r'(?:src|href)="(/assets/[^"]+)"', html):
     nuovi[p] = ROOT / p[1:]
 data = {p: f.read_bytes() for p, f in nuovi.items()}
 sha = {p: hashlib.sha1(d).hexdigest() for p, d in data.items()}
+# Netlify salva i percorsi in minuscolo: senza questo, il file vecchio vince su quello nuovo
+minuscoli = {p.lower() for p in sha}
+files = {p: v for p, v in files.items() if p.lower() not in minuscoli}
 files.update(sha)
 fn = base['available_functions']
 body = {
@@ -110,3 +113,8 @@ if not ok:
     time.sleep(4)
     raise SystemExit(f'Controllo non superato: rimessa la versione di prima ({prima}), login ok: {login_ok()}')
 print('pubblicato', dep['id'], stato.get('context'), '- prima era', prima)
+time.sleep(2)
+for p, d in data.items():
+    if p != '/netlify.toml' and urllib.request.urlopen(URL + p).read() != d:
+        raise SystemExit(f'ATTENZIONE: {p} online è diverso da quello pubblicato.')
+print('file online identici')
