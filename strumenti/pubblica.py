@@ -66,7 +66,7 @@ prima = api('GET', f'/sites/{SITE}')['published_deploy']['id']
 base = api('GET', f'/deploys/{prima}')
 files = {f['id']: f['sha'] for f in api('GET', f'/deploys/{prima}/files?per_page=1000')}
 html = (ROOT / 'index.html').read_text(encoding='utf8')
-nuovi = {'/index.html': ROOT / 'index.html'}
+nuovi = {'/index.html': ROOT / 'index.html', '/netlify.toml': ROOT / 'netlify.toml'}
 for p in re.findall(r'(?:src|href)="(/assets/[^"]+)"', html):
     nuovi[p] = ROOT / p[1:]
 data = {p: f.read_bytes() for p, f in nuovi.items()}

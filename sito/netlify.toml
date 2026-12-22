@@ -1,0 +1,95 @@
+functionsDirectory = "/home/user/viper/viper-app-online/netlify/functions"
+functionsDirectoryOrigin = "config"
+redirectsOrigin = "config"
+plugins = []
+
+[build]
+publish = "/home/user/viper/viper-app-online/dist"
+publishOrigin = "config"
+command = "npm run check && npm run build"
+commandOrigin = "config"
+functions = "/home/user/viper/viper-app-online/netlify/functions"
+
+  [build.environment]
+  NODE_VERSION = "24"
+
+  [build.processing]
+
+    [build.processing.css]
+
+    [build.processing.html]
+
+    [build.processing.images]
+
+    [build.processing.js]
+
+  [build.services]
+
+[dev]
+command = "vite --host 127.0.0.1 --port 5173"
+targetPort = 5173
+port = 5190
+autoLaunch = false
+
+[functions]
+
+  [functions."*"]
+  node_bundler = "esbuild"
+
+[[headers]]
+for = "/*"
+
+  [headers.values]
+  X-Content-Type-Options = "nosniff"
+  Referrer-Policy = "same-origin"
+  X-Frame-Options = "DENY"
+  X-Robots-Tag = "noindex, nofollow"
+  Permissions-Policy = "camera=(), microphone=(self), geolocation=()"
+
+[[redirects]]
+from = "/nuova/*"
+to = "/"
+status = 301
+force = false
+
+  [redirects.query]
+
+  [redirects.conditions]
+
+  [redirects.headers]
+
+[[redirects]]
+from = "/nuova"
+to = "/"
+status = 301
+force = false
+
+  [redirects.query]
+
+  [redirects.conditions]
+
+  [redirects.headers]
+
+[[redirects]]
+from = "/classica/*"
+to = "/classica/index.html"
+status = 200
+force = false
+
+  [redirects.query]
+
+  [redirects.conditions]
+
+  [redirects.headers]
+
+[[redirects]]
+from = "/*"
+to = "/index.html"
+status = 200
+force = false
+
+  [redirects.query]
+
+  [redirects.conditions]
+
+  [redirects.headers]
