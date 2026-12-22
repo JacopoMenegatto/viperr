@@ -55,6 +55,18 @@ swap('c.id===`cruscotto`&&(0,X.jsx)(Cl,{s:y})', 'c.id===`cruscotto`&&(0,X.jsx)(C
 swap('(0,X.jsxs)(`a`,{className:`preview-pill`,href:`/classica/`', 'c.id!==`assistente`&&(0,X.jsx)(`a`,{className:`icon-btn vp-topmic`,href:`#/assistente`,"aria-label":`Parla con Elemento`,title:`Parla con Elemento`,children:(0,X.jsx)(VpMic,{size:17})}),(0,X.jsxs)(`a`,{className:`preview-pill`,href:`/classica/`')
 swap('updated:s.updated??new Date().toISOString()}),m({text:i}),!0', 'updated:s.updated??new Date().toISOString()}),i&&m({text:i}),!0')
 
+# Acconti: pagina, banconote in Oggi e in Cassa, e incasso finale che non tocca gli acconti già presi
+swap('{id:`calendario`,label:`Calendario`,icon:te},', '{id:`calendario`,label:`Calendario`,icon:te},{id:`acconti`,label:`Acconti`,icon:Le},')
+swap('c.id===`assistente`&&(0,X.jsx)(VpAssistant', 'c.id===`acconti`&&(0,X.jsx)(VpDeposits,{s:y,save:g}),c.id===`assistente`&&(0,X.jsx)(VpAssistant')
+swap('(0,X.jsx)(VpCash,{s:e,save:t})', '(0,X.jsxs)(`div`,{className:`stack`,children:[(0,X.jsx)(VpNotes,{s:e}),(0,X.jsx)(VpCash,{s:e,save:t})]})')
+swap('(0,X.jsx)(je,{size:16}),`Nuova serata`]}),n.pastNights.length>0', '(0,X.jsx)(je,{size:16}),`Nuova serata`]}),(0,X.jsxs)(`a`,{className:`btn`,href:`#/acconti`,children:[(0,X.jsx)(Le,{size:16}),`Ho preso un acconto`]}),n.pastNights.length>0')
+swap('foot:`Personale e spese non saldate`})]}),', 'foot:`Personale e spese non saldate`})]}),(0,X.jsx)(`div`,{style:{marginBottom:16},children:(0,X.jsx)(VpNotes,{s:e,link:!0})}),')
+swap('let n=a.transactions.filter(n=>n.kind===`income`&&n.nightId===t&&n.account===e),r=o-W(n,Hr);if(r)if(r>0){let s=n.at(-1);', 'let vpAll=a.transactions.filter(n=>n.kind===`income`&&n.nightId===t&&n.account===e),n=vpAll.filter(e=>!vpIsAcc(e)),r=o-W(vpAll,Hr);if(r<0&&-r>W(n,Hr))throw Error(`In ${e} hai già registrato ${Y(W(vpAll,Hr)-W(n,Hr))} di acconto per questa serata: scrivi il totale compreso l’acconto.`);if(r>0&&i.date<=G())for(let e of a.cashFlow.entries)e.nightId===t&&e.direction===`in`&&e.status===`planned`&&(e.status=`completed`);if(r)if(r>0){let s=n.at(-1);')
+swap('label:`Incasso ${e} · ${i.name}`,amount:o,', 'label:`Incasso ${e} · ${i.name}`,amount:r,')
+swap('function fi(e,t){let n=structuredClone(e);', 'function fi(e,t){let n=structuredClone(e),vpWas=e.nights.find(e=>e.id===t.id)?.date;for(let e of n.cashFlow.entries)vpWas&&vpWas!==t.date&&e.nightId===t.id&&e.status===`planned`&&e.date===vpWas&&(e.date=t.date);')
+swap('f=t.date<=G(),p=n.gross>0,', 'f=t.date<=G(),p=n.gross>0&&!vpOnlyAcc(e,t.id),')
+swap('_(t=>({...t,pos:e}))})]})]}),', '_(t=>({...t,pos:e}))})]})]}),(0,X.jsx)(VpAccHint,{s:e,id:i.night.id}),')
+
 # Accesso: se il PIN è giusto ma i dati non si aprono, dirlo invece di restare fermi
 swap('e===`auth`?r(!0):(r(!1),t(e))}catch', 'e===`auth`?r(!0):(r(!1),a(``),t(e))}catch')
 swap('n)return(0,X.jsx)(Sl,{onDone:f});', 'n)return(0,X.jsx)(Sl,{onDone:f,note:i});')

@@ -17,6 +17,7 @@ Token e chiavi non vanno mai messi qui.
 
 ## Personale e assistente
 - `aggiunte/personale.js`: gruppi «il 15 / ogni 2 settimane / quando si può / la sera stessa», proposte automatiche e scelta di un costo già da pagare dal calendario. «Ogni 2 settimane» è salvato come `flex` + `nextMonth:false` + `day` 15-28 (lo schema del server non ha un campo suo).
+- `aggiunte/acconti.js`: pagina Acconti (acconto di una serata, saldo e costi previsti, cosa si riesce a coprire giorno per giorno) e contanti divisi per banconota. L'acconto è un incasso con categoria «Acconto serata»; quando si scrive l'incasso finale non viene toccato. Prova: `strumenti/prova-acconti.js`.
 - `aggiunte/assistente.js`: assistente a voce. Numeri e previsioni si risolvono nel browser; il resto va a Claude con `/api/claude`, che può proporre entrate, uscite e spostamenti da confermare. Non registra pagamenti.
 - `funzioni/claude.mjs`: funzione server per Claude. La chiave la mette Netlify (AI Gateway): non aggiungere variabili al sito, perché Netlify può chiedere di ricaricare tutte le funzioni e il codice delle altre non c'è. Consuma i crediti Netlify, gli stessi che tengono acceso il sito: per questo ha un tetto di domande al giorno e al mese. Prova: `cd funzioni && npm i && npm run prova`; prima di pubblicare una modifica: `npm run zip`.
 - Prova: `node strumenti/prova-personale-voce.js`.

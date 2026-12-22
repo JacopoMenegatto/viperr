@@ -25,7 +25,7 @@ function vpFindMoney(x) {
   for (let [re, f] of w) { let k = x.match(re); if (k) return { cents: f(k), rest: x.replace(k[0], ` `).replace(/\beuro\b/, ` `) }; }
   return null;
 }
-var vpPages = [[/calendario/, `calendario`, `il calendario`], [/personale|persone|staff/, `persone`, `il personale`], [/cassa|liquidita|banca/, `cassa`, `la cassa`], [/serat[ae]/, `serate`, `le serate`], [/cost[oi]|spes[ae]/, `costi`, `i costi`], [/bottigli|conto vendita/, `contovendita`, `il conto vendita`], [/compenso/, `compenso`, `il tuo compenso`], [/rientro|debit/, `rientro`, `il piano di rientro`], [/impostazioni/, `impostazioni`, `le impostazioni`]];
+var vpPages = [[/accont/, `acconti`, `gli acconti`], [/calendario/, `calendario`, `il calendario`], [/personale|persone|staff/, `persone`, `il personale`], [/cassa|liquidita|banca/, `cassa`, `la cassa`], [/serat[ae]/, `serate`, `le serate`], [/cost[oi]|spes[ae]/, `costi`, `i costi`], [/bottigli|conto vendita/, `contovendita`, `il conto vendita`], [/compenso/, `compenso`, `il tuo compenso`], [/rientro|debit/, `rientro`, `il piano di rientro`], [/impostazioni/, `impostazioni`, `le impostazioni`]];
 var vpList = a => a.length < 2 ? a.join(``) : a.slice(0, -1).join(`, `) + ` e ` + a.at(-1);
 
 function vpBrief(s) {
@@ -81,6 +81,7 @@ function vpLocal(s, text, pend) {
     if (d || m) return vpAskMissing({ ...pend, date: d?.date || pend.date, amount: pend.move ? pend.amount : m?.cents || pend.amount });
   }
   let verb = /\b(aggiungi|aggiungimi|metti|mettimi|prevedi|segna|segnami|inserisci|programma|calcola che)\b/.test(x), inn = /\b(entrata|entrate|incasso|incassi|incassare|incassero|entrano)\b/.test(x), out = /\b(uscita|uscite|costo|costi|spesa|spese|pagare|pagamento|escono)\b/.test(x);
+  if (/\bacconto\b/.test(x) && /\b(registra\w*|segna\w*|preso|ricevuto|incassato|dato)\b/.test(x) && !/\b(quant[oi]|chi|quando)\b/.test(x)) return { say: `Ti porto negli Acconti: scegli la serata, scrivi quanto hai preso e i costi che pensi di avere.`, go: `acconti`, pend: null };
   if (/\b(ho|abbiamo) (gia )?(pagato|incassato|speso)\b/.test(x) && !/\b(quant[oiae]|chi|cosa|quando|se|perche|come)\b/.test(x)) return { say: `I pagamenti già fatti non li registro a voce, così non rischio di sbagliare i conti. Ti porto nella pagina giusta: ${/pagato/.test(x) ? `Personale` : /incassato/.test(x) ? `Serate` : `Costi`}.`, go: /pagato/.test(x) ? `persone` : /incassato/.test(x) ? `serate` : `costi`, pend: null };
   if (verb && (inn || out || vpFindMoney(x)) && words < 25) {
     let d = vpFindDate(x), m = vpFindMoney(d ? d.rest : x), rest = m ? m.rest : d ? d.rest : x;

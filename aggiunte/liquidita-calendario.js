@@ -33,7 +33,7 @@ function VpPieces({ label, value, cents, onChange }) {
 
 function VpCash({ s, save }) {
   let n = (0, h.useMemo)(() => ti(s), [s]);
-  let last = (0, h.useMemo)(() => (s.cashFlow.reconciliations || []).filter(r => r.cashCount).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt)).at(-1), [s]);
+  let last = (0, h.useMemo)(() => vpLastCount(s), [s]);
   let [mode, setMode] = (0, h.useState)(`pezzi`), [notes, setNotes] = (0, h.useState)({}), [coins, setCoins] = (0, h.useState)({}),
     [coinSum, setCoinSum] = (0, h.useState)(``), [coinOpen, setCoinOpen] = (0, h.useState)(!1),
     [total, setTotal] = (0, h.useState)(``), [bank, setBank] = (0, h.useState)(``), [busy, setBusy] = (0, h.useState)(!1);
@@ -252,7 +252,7 @@ function VpCalendar({ s, save }) {
       vpEl(Z, { label: `Tra ${days} giorni`, icon: Xe, value: vpEl(Q, { v: c.end.close }), foot: vpEl(h.Fragment, null, `solo cose sicure `, vpEl(`b`, null, vpEl(Q, { v: c.end.closeSafe }))) })),
     c.firstNegative && vpEl(`div`, { className: `vp-alert`, role: `status` }, vpEl(oe, { size: 17 }), vpEl(`span`, null, `Vai sotto zero ${vpDay(c.firstNegative.date)}. Al massimo ti mancano `, vpEl(`b`, null, Y(-c.low.close)), `.`)),
     vpEl(`div`, { className: `grid g-main vp-cols` },
-      vpEl(`div`, { className: `stack` }, vpEl(VpPlan, { s, save }), vpEl(So, { rows: c.rows, sims, onOpen: setDay })),
+      vpEl(`div`, { className: `stack` }, vpEl(VpPlan, { s, save }), vpEl(`a`, { className: `btn vp-toacc`, href: `#/acconti` }, vpEl(Le, { size: 16 }), `Acconti e cosa riesco a coprire`), vpEl(So, { rows: c.rows, sims, onOpen: setDay })),
       vpEl(`section`, { className: `card` },
         vpEl(`div`, { className: `card-head` }, vpEl(`h2`, null, `Settimana per settimana`)),
         vpEl(`div`, { className: `seg small`, style: { marginBottom: 6 } }, [30, 60, 90, 180].map(k => vpEl(`button`, { key: k, className: days === k ? `on` : ``, onClick: () => setDays(k) }, k + ` giorni`))),
