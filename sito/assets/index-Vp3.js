@@ -50,6 +50,39 @@ function vpBrief(s) {
   return say.join(` `);
 }
 
+// Domande su un mese, una persona o una serata: solo numeri già registrati.
+var vpMonthName = k => vpMesi[+k.slice(5) - 1] + (k.slice(0, 4) === G().slice(0, 4) ? `` : ` ` + k.slice(0, 4));
+function vpMonth(name, ahead) {
+  let t = G().slice(0, 7), y = +t.slice(0, 4), k = String(vpMesi.indexOf(name) + 1).padStart(2, `0`), v = `${y}-${k}`;
+  return ahead ? (v < t ? `${y + 1}-${k}` : v) : (v > t ? `${y - 1}-${k}` : v);
+}
+function vpFacts(s, x) {
+  let mesi = vpMesi.join(`|`), owe = /\b(pag\w*|devo|dare|dobbiamo|manca\w*)\b/.test(x), staff = /\b(personale|staff|ragazzi|dipendenti)\b/.test(x), x2 = x.replace(/\b(questo mese|mese corrente)\b/, vpMesi[+G().slice(5, 7) - 1]).replace(/\b(mese scorso|scorso mese)\b/, vpMesi[(+G().slice(5, 7) + 10) % 12]);
+  let any = x2.match(new RegExp(`\\b(${mesi})\\b`));
+  if (staff && any) {
+    let work = x2.match(new RegExp(`\\b(?:personale|staff|ragazzi|dipendenti|serate|lavoro)(?: del mese)? (?:di |d')?(${mesi})\\b`)), when = !work && x2.match(new RegExp(`\\b(?:a|ad|in|entro|nel mese di) (${mesi})\\b`));
+    if (when) {
+      let k = vpMonth(when[1], !0), v = vpStaff(s), rows = v.open.map(p => [p.name, W(p.items.filter(i => i.date.startsWith(k)), i => i.due)]).filter(i => i[1] > 0).sort((a, b) => b[1] - a[1]), flex = W(v.open.flatMap(p => p.items.filter(i => !i.date)), i => i.due), late = W(v.open.flatMap(p => p.items.filter(i => i.date && i.date < G())), i => i.due);
+      return { say: `A ${vpMonthName(k)} hai da pagare ${Y(W(rows, i => i[1]))} di personale${rows.length ? `: ${vpList(rows.slice(0, 8).map(i => `${i[0]} ${Y(i[1])}`))}${rows.length > 8 ? ` e altri ${rows.length - 8}` : ``}` : ``}.${late ? ` In più hai ${Y(late)} già in ritardo.` : ``}${flex ? ` E ${Y(flex)} da dare quando si può.` : ``}`, link: `persone` };
+    }
+    let k = vpMonth((work || any)[1]), m = hi(s, k), rows = m.people.filter(p => p.due > 0).sort((a, b) => b.due - a.due);
+    if (!m.people.length) return { say: `Per ${vpMonthName(k)} non ho costi del personale registrati.`, link: `persone` };
+    return { say: rows.length ? `Per il personale di ${vpMonthName(k)} devi ancora pagare ${Y(m.due)}: ${vpList(rows.slice(0, 8).map(p => `${p.name} ${Y(p.due)}`))}${rows.length > 8 ? ` e altri ${rows.length - 8}` : ``}. In tutto il mese costa ${Y(m.total)} e hai già pagato ${Y(m.paid)}. Conto solo le serate già inserite.` : `Il personale di ${vpMonthName(k)} è tutto pagato: ${Y(m.total)}.`, link: `persone` };
+  }
+  if (owe && /\b(quant[oi]|devo|dobbiamo)\b/.test(x)) {
+    let who = hi(s).people.filter(p => { let n = vpPlain(p.name).trim(); return n.length > 2 && new RegExp(`(^|[^\\p{L}])${n.replace(/[^\p{L}\p{N} ]/gu, `.`)}(?![\\p{L}])`, `u`).test(x); });
+    if (who.length === 1) { let p = who[0], o = vpStaff(s).open.find(i => i.key === p.key); return { say: p.due > 0 ? `A ${p.name} devi ${Y(p.due)}${o ? `. ${vpWhenPaid(o)}` : ``}.` : `${p.name} è a posto: gli hai già dato tutto.`, link: `persone` }; }
+  }
+  let last = /\bultima serata\b/.test(x), dayName = x.match(new RegExp(`\\b(${vpGiorni.join(`|`)})( scorso| scorsa)?\\b`));
+  if (last || (/\b(incassat\w*|incasso|guadagnat\w*|com'e andat\w*|come e andat\w*)\b/.test(x) && (any || dayName))) {
+    let done = Fi(s).map(n => Pi(s, n)).filter(n => n.past && n.hasIncome).sort((a, b) => a.night.date.localeCompare(b.night.date)), k = any && vpMonth(any[1]);
+    let set = last ? done.slice(-1) : k ? done.filter(n => n.night.date.startsWith(k)) : done.filter(n => vo(n.night.date) === vpGiorni.indexOf(dayName[1])).slice(-1);
+    if (!set.length) return { say: `Non ho incassi registrati per ${k ? vpMonthName(k) : last ? `l'ultima serata` : `quella serata`}.`, link: `serate` };
+    return { say: `${k && !last ? `A ${vpMonthName(k)}, in ${set.length} ${set.length === 1 ? `serata` : `serate`},` : `${set[0].night.name}, ${vpSayDay(set[0].night.date)}:`} incasso netto ${Y(W(set, n => n.settlement.net))}, costi ${Y(W(set, n => n.costs))}, risultato ${Y(W(set, n => n.result))}.`, link: `serate` };
+  }
+  return null;
+}
+
 // Risposta immediata, oppure null se serve l'AI. pend = previsione in attesa di dati o di conferma.
 function vpLocal(s, text, pend) {
   let x = vpPlain(text).trim().replace(/[.!?]+$/, ``), words = x.split(/\s+/).length;
@@ -68,6 +101,7 @@ function vpLocal(s, text, pend) {
   }
   let page = /^(apri|aprimi|vai|portami|fammi vedere|mostrami)\b/.test(x) && words < 8 && vpPages.find(([re]) => re.test(x));
   if (page) return { say: `Apro ${page[2]}.`, go: page[1], pend: null };
+  if (words < 22 && !/\b(come (posso|faccio|organizzo|distribuisco)|consigli\w*|perche|conviene|secondo te)\b/.test(x)) { let f = vpFacts(s, x); if (f) return { ...f, pend: null }; }
   if (words > 11) return null;
   if (/\b(il punto|riassunto|riepilogo|situazione|come siamo messi|come stiamo messi|novita)\b/.test(x)) return { say: vpBrief(s), pend: null };
   if (/\bquant[oi]\b.*\b(avro|avremo|ci sara|restano|restera|resta)\b/.test(x)) {
@@ -155,7 +189,7 @@ function VpAssistant({ s, save, revision }) {
       if (r) { setPend(r.pend || null); return answer(r.say, { go: r.go, link: r.link }); }
       setPend(null); setOffers([]);
       let res = await fetch(`/api/assistant`, { method: `POST`, headers: { 'Content-Type': `application/json` }, body: JSON.stringify({ message: t.slice(0, 6e3), revision: c.revision }) }), j = await res.json().catch(() => ({}));
-      if (!res.ok || typeof j.reply !== `string`) throw Error(typeof j.error === `string` ? j.error : `Il ragionamento AI adesso non risponde.`);
+      if (!res.ok || typeof j.reply !== `string`) throw Error(/credito|fatturazione|limite di spesa/i.test(j.error || ``) ? `Per questa domanda mi serve l'AI, ma il credito OpenAI è finito. Su cassa, personale, serate e calendario ti rispondo lo stesso.` : typeof j.error === `string` ? j.error : `Il ragionamento AI adesso non risponde.`);
       let full = [j.reply, j.questions?.length && `Dimmi: ` + j.questions.join(` `), j.nextSteps?.length && `Prossimi passi:\n` + j.nextSteps.map(k => `• ` + k).join(`\n`)].filter(Boolean).join(`\n\n`).slice(0, 12e3);
       setOffers(j.agreementProposals || []);
       if (j.revision === now.current.revision) {
@@ -190,7 +224,7 @@ function VpAssistant({ s, save, revision }) {
         offers.map((a, i) => vpEl(`div`, { key: i, className: `vp-msg lui` }, `Accordo proposto con ${a.name}: ${a.terms}`, vpEl(`button`, { className: `btn sm primary`, disabled: busy, onClick: () => accept(a) }, `Salva accordo`)))),
       vpEl(`form`, { className: `vp-write`, onSubmit: e => { e.preventDefault(); rec.current?.abort(); hands.current = !1; ask(text); } },
         vpEl(`input`, { value: text, maxLength: 6e3, placeholder: `Oppure scrivi…`, 'aria-label': `Scrivi a Elemento`, onChange: e => setText(e.target.value) }), vpEl(`button`, { className: `btn primary`, disabled: !text.trim() || state === `pensa` }, `Invia`)),
-      vpEl(`p`, { className: `vp-note` }, `Non fa pagamenti e chiede sempre conferma prima di aggiungere qualcosa. L'ascolto usa il servizio vocale del tuo telefono.`)));
+      vpEl(`p`, { className: `vp-note` }, `Non fa pagamenti e chiede sempre conferma prima di aggiungere qualcosa. L'ascolto usa il servizio vocale del telefono o del browser.`)));
 }
 
 // Contanti a pezzi, banche separate e calendario semplice dei flussi di cassa.

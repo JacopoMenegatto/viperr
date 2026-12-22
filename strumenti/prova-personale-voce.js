@@ -53,7 +53,9 @@ const fake = () => { window.__say = []; window.__dico = [];
   // ---- assistente
   await p.locator('.vp-topmic').click(); await w(700); await p.screenshot({ path: OUT + '/ai-fermo.png' });
   const last = async () => (await p.locator('.vp-msg').last().innerText()), type = async t => { await p.getByLabel('Scrivi a Elemento').fill(t); await p.getByRole('button', { name: 'Invia' }).click(); await w(700); return last(); };
-  for (const t of ['quanto ho in cassa', 'chi devo pagare?', 'cosa devo pagare questa settimana', 'quanto avrò tra 2 settimane', 'fammi il punto']) console.log('>', t, '\n <', (await type(t)).replace(/\n/g, ' ')); assert.equal(aiAsked.length, 0);
+  for (const t of ['quanto ho in cassa', 'chi devo pagare?', 'cosa devo pagare questa settimana', 'quanto avrò tra 2 settimane', 'fammi il punto']) console.log('>', t, '\n <', (await type(t)).replace(/\n/g, ' ')); const M = 'gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre'.split(' '), mi = new Date().getUTCMonth();
+  const facts = [[`Dimmi quanto devo pagare di personale nel mese di ${M[(mi + 1) % 12]} quindi il personale di ${M[mi]}`, new RegExp(`personale di ${M[mi]} devi ancora`)], [`quanto personale devo pagare a ${M[(mi + 1) % 12]}`, /hai da pagare/], ['quanto devo ad Anna?', /A Anna devi 300/], [`quanto ho incassato a ${M[mi]}`, /Non ho incassi/], ['quanto personale devo pagare questo mese', /devi ancora|hai da pagare/]];
+  for (const [t, re] of facts) { const a = await type(t); console.log('>', t, '\n <', a.replace(/\n/g, ' ')); assert(re.test(a)); } assert.equal(aiAsked.length, 0);
   // a voce: aggiungo un'uscita, con conferma
   let k = state.cashFlow.entries.length; await p.evaluate(() => { __dico.push('Aggiungi uscita di 1.250 euro per il fonico venerdì', 'sì conferma'); }); await p.locator('.vp-orb').click(); await w(2500);
   const e = state.cashFlow.entries.at(-1); console.log('a voce:', e.label, e.amount, e.date); assert.equal(state.cashFlow.entries.length, k + 1); assert.equal(e.amount, 125000); assert.equal(e.label, 'Fonico'); assert.equal(new Date(e.date).getUTCDay(), 5); assert.equal(e.direction, 'out');
