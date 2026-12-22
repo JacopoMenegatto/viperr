@@ -1,12 +1,14 @@
 """Pubblica sito/ su Netlify in produzione, tenendo le funzioni server già online.
 
-Uso: python3 strumenti/pubblica.py        (token in NETLIFY_TOKEN, se non lo mette già il proxy)
+Uso: python3 strumenti/pubblica.py [--bozza]   (--bozza = solo controllo, non va online; token in NETLIFY_TOKEN, se non lo mette già il proxy)
 Il token NON va mai scritto in questo repository.
 
-Importante: mai `draft: true`. Una bozza resta nel contesto «deploy-preview» anche dopo la
-pubblicazione, le funzioni non ricevono le chiavi di produzione e il login risponde 503.
+Attenzione: le pubblicazioni fatte senza build_data (runtimeAPIVersion) rispondevano al PIN ma poi
+davano «archivio vuoto» o 503. Un PIN sbagliato rifiutato NON basta come prova: dopo ogni
+pubblicazione va controllato, entrando davvero, che i dati si vedano.
+Per tornare indietro: python3 strumenti/pubblica.py --rimetti ID_VERSIONE
 """
-import hashlib, json, os, re, time, urllib.error, urllib.request
+import hashlib, json, os, re, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 SITE = 'e1384a96-99ab-46ae-9b48-48ac7cdc346a'
@@ -36,6 +38,28 @@ def login_ok():
         return False
 
 
+def config(f):
+    """Stessa configurazione della versione online. build_data (runtimeAPIVersion) è indispensabile:
+    senza, le funzioni partono con un motore diverso da quello per cui sono scritte."""
+    c = {'priority': f['p'], 'build_data': f['bd']}
+    if f.get('ro'):
+        c['routes'] = [{'pattern': r['p'], 'literal': r['l'], 'prefer_static': r['ps'], **({'methods': r['m']} if r['m'] else {})} for r in f['ro']]
+    return c
+
+
+def uguali(vecchia, nuova):
+    chiavi = ('d', 'id', 'oid', 'bd', 'r', 'im', 'm', 'rg')
+    tab = lambda d: {f['n']: [f.get(k) for k in chiavi] + [[(r['p'], r['l'], r['m'] or [], r['ps']) for r in f.get('ro') or []]] for f in d['available_functions']}
+    a, b = tab(vecchia), tab(nuova)
+    return [n for n in sorted(set(a) | set(b)) if a.get(n) != b.get(n)]
+
+
+BOZZA = '--bozza' in sys.argv
+if '--rimetti' in sys.argv:
+    vecchia = sys.argv[sys.argv.index('--rimetti') + 1]
+    api('POST', f'/sites/{SITE}/deploys/{vecchia}/restore')
+    time.sleep(4)
+    raise SystemExit(f'Rimessa {vecchia}, login ok: {login_ok()}')
 if not login_ok():
     raise SystemExit('Il login non risponde già adesso: non pubblico.')
 prima = api('GET', f'/sites/{SITE}')['published_deploy']['id']
@@ -50,10 +74,9 @@ sha = {p: hashlib.sha1(d).hexdigest() for p, d in data.items()}
 files.update(sha)
 fn = base['available_functions']
 body = {
-    'files': files, 'draft': False,
+    'files': files, 'draft': BOZZA,
     'functions': {f['n']: f['d'] for f in fn},
-    'functions_config': {f['n']: {'priority': f['p'], 'routes': [
-        {'pattern': r['p'], 'literal': r['l'], 'methods': r['m'] or [], 'prefer_static': r['ps']} for r in f.get('ro') or []]} for f in fn if f.get('ro')},
+    'functions_config': {f['n']: config(f) for f in fn},
     'function_schedules': base.get('function_schedules') or [{'name': 'notion-retry', 'cron': '*/5 * * * *'}],
 }
 dep = api('POST', f'/sites/{SITE}/deploys', json.dumps(body).encode())
@@ -71,15 +94,19 @@ for _ in range(20):
     time.sleep(2)
 if stato['state'] != 'ready':
     raise SystemExit(f"Stato {stato['state']}: online resta la versione di prima ({prima}).")
+diverse = uguali(base, stato)
+print('funzioni diverse dalla versione di prima:', diverse or 'nessuna')
+if BOZZA:
+    raise SystemExit('Solo bozza: online non è cambiato niente.')
 ok = False
 for _ in range(4):
     time.sleep(4)
     online = api('GET', f'/sites/{SITE}')['published_deploy']['id']
-    ok = online == dep['id'] and login_ok()
+    ok = not diverse and online == dep['id'] and login_ok()
     if ok:
         break
 if not ok:
     api('POST', f'/sites/{SITE}/deploys/{prima}/restore')
     time.sleep(4)
-    raise SystemExit(f'Il login non rispondeva: rimessa la versione di prima ({prima}), login ok: {login_ok()}')
+    raise SystemExit(f'Controllo non superato: rimessa la versione di prima ({prima}), login ok: {login_ok()}')
 print('pubblicato', dep['id'], stato.get('context'), '- prima era', prima)
