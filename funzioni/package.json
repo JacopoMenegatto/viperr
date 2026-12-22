@@ -1,0 +1,4 @@
+{ "name": "viper-funzioni", "private": true, "type": "module",
+  "scripts": { "zip": "node impacchetta.mjs", "prova": "node prova.mjs" },
+  "dependencies": { "@anthropic-ai/sdk": "1.24.0" },
+  "devDependencies": { "@netlify/zip-it-and-ship-it": "16.9.2" } }

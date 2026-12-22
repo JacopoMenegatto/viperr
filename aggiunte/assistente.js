@@ -1,5 +1,6 @@
 // Assistente a voce. Le domande sui numeri e le previsioni si risolvono qui, subito e senza AI;
-// tutto il resto va alla funzione /api/assistant già esistente. Non registra mai pagamenti da solo.
+// tutto il resto va a Claude con /api/claude (funzioni/claude.mjs), insieme al riassunto di vpSituation.
+// Non registra mai pagamenti da solo e ogni azione proposta va confermata.
 function VpMic({ size: n = 19, ...p }) { return vpEl(`svg`, { width: n, height: n, viewBox: `0 0 24 24`, fill: `none`, stroke: `currentColor`, strokeWidth: 2, strokeLinecap: `round`, strokeLinejoin: `round`, 'aria-hidden': !0, ...p }, vpEl(`rect`, { x: 9, y: 2, width: 6, height: 12, rx: 3 }), vpEl(`path`, { d: `M19 10v1a7 7 0 0 1-14 0v-1M12 18v4` })); }
 var vpGiorni = [`domenica`, `lunedi`, `martedi`, `mercoledi`, `giovedi`, `venerdi`, `sabato`];
 var vpMesi = [`gennaio`, `febbraio`, `marzo`, `aprile`, `maggio`, `giugno`, `luglio`, `agosto`, `settembre`, `ottobre`, `novembre`, `dicembre`];
@@ -74,10 +75,10 @@ function vpFacts(s, x) {
 function vpLocal(s, text, pend) {
   let x = vpPlain(text).trim().replace(/[.!?]+$/, ``), words = x.split(/\s+/).length;
   if (pend) {
-    if (/^(no|annulla|lascia stare|lascia perdere|niente|non)\b/.test(x)) return { say: `Va bene, non aggiungo niente.`, pend: null };
+    if (/^(no|annulla|lascia stare|lascia perdere|niente|non)\b/.test(x)) { let n = vpNextPlan(pend); if (!n) return { say: `Va bene, lascio tutto com'è.`, pend: null }; let a = vpAskMissing(n); return { ...a, say: `Va bene, questa no. ` + a.say }; }
     if (pend.ready && /^(si|ok|okay|va bene|conferma|confermo|certo|esatto|giusto|aggiungi|salva)\b/.test(x) && words < 5) return { save: pend };
     let d = vpFindDate(x), m = vpFindMoney(d ? d.rest : x);
-    if (d || m) return vpAskMissing({ ...pend, date: d?.date || pend.date, amount: m?.cents || pend.amount });
+    if (d || m) return vpAskMissing({ ...pend, date: d?.date || pend.date, amount: pend.move ? pend.amount : m?.cents || pend.amount });
   }
   let verb = /\b(aggiungi|aggiungimi|metti|mettimi|prevedi|segna|segnami|inserisci|programma|calcola che)\b/.test(x), inn = /\b(entrata|entrate|incasso|incassi|incassare|incassero|entrano)\b/.test(x), out = /\b(uscita|uscite|costo|costi|spesa|spese|pagare|pagamento|escono)\b/.test(x);
   if (/\b(ho|abbiamo) (gia )?(pagato|incassato|speso)\b/.test(x) && !/\b(quant[oiae]|chi|cosa|quando|se|perche|come)\b/.test(x)) return { say: `I pagamenti già fatti non li registro a voce, così non rischio di sbagliare i conti. Ti porto nella pagina giusta: ${/pagato/.test(x) ? `Personale` : /incassato/.test(x) ? `Serate` : `Costi`}.`, go: /pagato/.test(x) ? `persone` : /incassato/.test(x) ? `serate` : `costi`, pend: null };
@@ -111,8 +112,39 @@ function vpAskMissing(p) {
   if (p.date && p.date < G()) p = { ...p, date: `` };
   if (!p.amount) return { say: `Di quanto è l'${what}?`, pend: { ...p, ready: !1 } };
   if (!p.date) return { say: `Per che giorno?`, pend: { ...p, ready: !1 } };
+  if (p.move) return { say: `Sposto ${p.label}, ${Y(p.amount)}, a ${vpSayDay(p.date)}. Confermi?`, pend: { ...p, ready: !0 } };
   return { say: `${p.dir === `in` ? `Entrata` : `Uscita`} prevista: ${p.label}, ${Y(p.amount)}, ${vpSayDay(p.date)}. Confermi?`, pend: { ...p, ready: !0 } };
 }
+
+/* ---------- Claude ---------- */
+
+// Riassunto per Claude, con gli stessi conti delle pagine. Le voci numerate si possono spostare.
+function vpSituation(s) {
+  let t = G(), n = ti(s), f = ga(s, 60), v = vpStaff(s), debts = Li(s), line = (h1, rows) => rows.length ? `\n${h1}\n${rows.join(`\n`)}` : ``;
+  let all = ha(s).filter(m => m.date <= q(t, 60)), moves = all.filter(m => m.ref || m.kind === `previsione`).slice(0, 150), num = new Map(moves.map((m, i) => [m, i + 1]));
+  let done = Fi(s).map(x => Pi(s, x)).filter(x => x.past && x.hasIncome).slice(0, 12), next = s.nights.filter(x => x.date >= t).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
+  let months = [0, 1, 2].map(k => vpAddMonths(t.slice(0, 7) + `-01`, -k).slice(0, 7)).filter(k => k >= s.settings.openingDate.slice(0, 7)).map(k => Ko(s, k));
+  let text = `Oggi è ${vpGiorni[vo(t)]} ${t}.
+Soldi adesso: ${Y(n.total)}${n.cash !== null && n.bank !== null ? ` (contanti ${Y(n.cash)}, banca ${Y(n.bank)})` : ``}.
+Previsione a 60 giorni: punto più basso ${Y(f.low.close)} il ${f.low.date}; alla fine ${Y(f.end.close)}, contando solo le cose sicure ${Y(f.end.closeSafe)}.${f.firstNegative ? ` Va sotto zero il ${f.firstNegative.date}.` : ``}`
+    + line(`MOVIMENTI PREVISTI (il numero serve per spostarli; "in ritardo" = già scaduto)`, all.slice(0, 180).map(m => `${num.has(m) ? `[${num.get(m)}] ` : ``}${m.date} ${m.direction === `in` ? `entra` : `esce`} ${Y(m.amount)} ${m.label}${m.overdue ? `, in ritardo` : ``}${m.certain ? `` : `, non sicuro`}`))
+    + line(`PERSONALE DA PAGARE: ${Y(v.due)}`, v.open.slice(0, 60).map(p => `${p.name}${p.role ? ` (${p.role})` : ``}: ${Y(p.due)}, ${vpWhenPaid(p)}`))
+    + line(`ULTIME SERATE`, done.map(x => `${x.night.date} ${vpGiorni[vo(x.night.date)]} ${x.night.name}: incasso netto ${Y(x.settlement.net)}, personale ${Y(x.staffCost)}, altri costi ${Y(x.otherCost)}, risultato ${Y(x.result)}`))
+    + line(`PROSSIME SERATE`, next.map(x => `${x.date} ${vpGiorni[vo(x.date)]} ${x.name}`))
+    + line(`MESI`, months.map(m => `${m.month}: incassi ${Y(m.revenue)}, commissioni pos ${Y(m.pos)}, personale ${Y(m.staff)}, altri costi delle serate ${Y(m.nightCosts)}, bottiglie ${Y(m.cambusa)}, spese generali ${Y(m.generalTotal)}${m.general.length ? ` (${m.general.slice(0, 6).map(g => `${g.name} ${Y(g.amount)}`).join(`, `)})` : ``}, risultato ${Y(m.result)}, ${m.nights} serate`))
+    + line(`DEBITI: restano ${Y(debts.left)} su ${Y(debts.total)}`, debts.rows.filter(d => d.left > 0).slice(0, 30).map(d => `${d.debt.name}: restano ${Y(d.left)}${d.debt.due ? `, scadenza ${d.debt.due}` : ``}`))
+    + line(`ACCORDI SALVATI`, s.assistant.agreements.slice(0, 30).map(a => `${a.name}: ${a.terms.slice(0, 200)}`));
+  return { text: text.slice(0, 29e3), moves };
+}
+// Da azioni di Claude a previsioni da confermare; quelle che non tornano si scartano.
+function vpActions(list, moves) {
+  let out = (Array.isArray(list) ? list : []).map(a => {
+    if (a.tipo !== `sposta`) return { dir: a.tipo === `entrata` ? `in` : `out`, label: a.descrizione, amount: a.centesimi, date: a.data };
+    let m = moves[a.voce - 1]; return m && m.date !== a.data ? { move: m, dir: m.direction, label: m.label, amount: m.amount, date: a.data } : null;
+  }).filter(p => p && p.amount > 0 && p.date >= G());
+  return out.length ? { ...out[0], next: out.slice(1) } : null;
+}
+var vpNextPlan = p => p?.next?.length ? { ...p.next[0], next: p.next.slice(1) } : null;
 
 /* ---------- Voce ---------- */
 
@@ -129,14 +161,14 @@ function vpSpeak(text, end) {
 
 function VpAssistant({ s, save, revision }) {
   let SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let [state, setState] = (0, h.useState)(`fermo`), [live, setLive] = (0, h.useState)(``), [text, setText] = (0, h.useState)(``), [err, setErr] = (0, h.useState)(``), [pend, setPend] = (0, h.useState)(null), [chat, setChat] = (0, h.useState)([]), [offers, setOffers] = (0, h.useState)([]), [ai, setAi] = (0, h.useState)(null), [busy, setBusy] = (0, h.useState)(!1);
+  let [state, setState] = (0, h.useState)(`fermo`), [live, setLive] = (0, h.useState)(``), [text, setText] = (0, h.useState)(``), [err, setErr] = (0, h.useState)(``), [pend, setPend] = (0, h.useState)(null), [chat, setChat] = (0, h.useState)([]), [ai, setAi] = (0, h.useState)(null);
   let [voice, setVoice] = (0, h.useState)(() => { try { return localStorage.getItem(`vp-voce`) !== `no`; } catch { return !0; } });
   let now = (0, h.useRef)({}), rec = (0, h.useRef)(null), hands = (0, h.useRef)(!1), log = (0, h.useRef)(null), alive = (0, h.useRef)(!0), working = (0, h.useRef)(!1);
   now.current = { s, save, revision, pend, voice };
   let old = s.assistant.messages.slice(-12).map(m => ({ id: m.id, who: m.role === `user` ? `tu` : `lui`, text: m.content })).filter(m => !chat.some(c => c.text === m.text)), all = [...old, ...chat];
   (0, h.useEffect)(() => {
     alive.current = !0; window.speechSynthesis?.getVoices();
-    fetch(`/api/assistant`, { cache: `no-store` }).then(async r => { let j = await r.json(); alive.current && setAi(r.ok && j.configured === !0); }).catch(() => alive.current && setAi(!1));
+    fetch(`/api/claude`, { cache: `no-store` }).then(async r => { let j = await r.json(); alive.current && setAi(r.ok && j.configured === !0); }).catch(() => alive.current && setAi(!1));
     return () => { alive.current = !1; hands.current = !1; rec.current?.abort(); window.speechSynthesis?.cancel(); };
   }, []);
   (0, h.useEffect)(() => { log.current && (log.current.scrollTop = log.current.scrollHeight); }, [chat.length, state]);
@@ -164,9 +196,13 @@ function VpAssistant({ s, save, revision }) {
     hands.current = !0; listen();
   };
   let confirmPlan = async p => {
-    let c = now.current, next = structuredClone(c.s); next.cashFlow.entries.push(Cr.parse({ id: crypto.randomUUID(), date: p.date, label: p.label, direction: p.dir, amount: p.amount, certainty: p.dir === `out` ? `certain` : `possible`, notes: `Prevista dall'assistente` }));
-    let ok = await c.save(U.parse(next), `${p.label}: in calendario`); setPend(null);
-    answer(ok ? `Fatto. ${p.label} è in calendario ${vpSayDay(p.date)}.` : `Non sono riuscito a salvare. Riprova tra poco.`, ok ? { link: `calendario` } : { bad: !0 });
+    let c = now.current, next, ok = !1;
+    if (p.move) { let m = ha(c.s).find(x => x.id === p.move.id); if (m) next = No(c.s, m, p.date); }
+    else { next = structuredClone(c.s); next.cashFlow.entries.push(Cr.parse({ id: crypto.randomUUID(), date: p.date, label: p.label, direction: p.dir, amount: p.amount, certainty: p.dir === `out` ? `certain` : `possible`, notes: `Prevista dall'assistente` })); }
+    if (next) ok = await c.save(U.parse(next), `${p.label}: ${p.move ? `spostato` : `in calendario`}`);
+    if (!ok) { setPend(null); return answer(`Non sono riuscito a salvare. Riprova tra poco.`, { bad: !0 }); }
+    let n = vpNextPlan(p), a = n && vpAskMissing(n); setPend(a ? a.pend : null);
+    answer(`Fatto. ${p.label} è ${p.move ? `spostato a` : `in calendario`} ${vpSayDay(p.date)}.${a ? ` ` + a.say : ``}`, { link: `calendario` });
   };
   async function ask(raw) {
     let t = raw.trim(); if (!t || working.current) return; working.current = !0; setText(``); setErr(``); add(`tu`, t); setState(`pensa`);
@@ -174,42 +210,35 @@ function VpAssistant({ s, save, revision }) {
       let c = now.current, r = vpLocal(c.s, t, c.pend);
       if (r?.save) return await confirmPlan(r.save);
       if (r) { setPend(r.pend || null); return answer(r.say, { go: r.go, link: r.link }); }
-      setPend(null); setOffers([]);
-      let res = await fetch(`/api/assistant`, { method: `POST`, headers: { 'Content-Type': `application/json` }, body: JSON.stringify({ message: t.slice(0, 6e3), revision: c.revision }) }), j = await res.json().catch(() => ({}));
-      if (!res.ok || typeof j.reply !== `string`) throw Error(/credito|fatturazione|limite di spesa/i.test(j.error || ``) ? `Per questa domanda mi serve l'AI, ma il credito OpenAI è finito. Su cassa, personale, serate e calendario ti rispondo lo stesso.` : typeof j.error === `string` ? j.error : `Il ragionamento AI adesso non risponde.`);
-      let full = [j.reply, j.questions?.length && `Dimmi: ` + j.questions.join(` `), j.nextSteps?.length && `Prossimi passi:\n` + j.nextSteps.map(k => `• ` + k).join(`\n`)].filter(Boolean).join(`\n\n`).slice(0, 12e3);
-      setOffers(j.agreementProposals || []);
+      setPend(null);
+      let info = vpSituation(c.s), res = await fetch(`/api/claude`, { method: `POST`, headers: { 'Content-Type': `application/json` }, body: JSON.stringify({ message: t.slice(0, 6e3), situazione: info.text }) }), j = await res.json().catch(() => ({}));
+      if (!res.ok || typeof j.reply !== `string`) throw Error(typeof j.error === `string` ? j.error : `Claude adesso non risponde. Su cassa, personale, serate e calendario ti rispondo lo stesso.`);
       if (j.revision === now.current.revision) {
         let next = structuredClone(now.current.s), at = new Date().toISOString();
-        next.assistant.messages = [...next.assistant.messages, { id: crypto.randomUUID(), role: `user`, content: t, createdAt: at }, { id: crypto.randomUUID(), role: `assistant`, content: full, createdAt: at }].slice(-200);
+        next.assistant.messages = [...next.assistant.messages, { id: crypto.randomUUID(), role: `user`, content: t, createdAt: at }, { id: crypto.randomUUID(), role: `assistant`, content: j.reply, createdAt: at }].slice(-200);
         await now.current.save(U.parse(next), ``);
       }
-      answer(full, { say: j.reply });
+      let plan = vpActions(j.actions, info.moves), a = plan && vpAskMissing(plan); setPend(a ? a.pend : null);
+      answer(a ? j.reply + `\n\n` + a.say : j.reply);
     } catch (e) { hands.current = !1; answer(e instanceof Error ? e.message : `Non riesco a rispondere adesso.`, { bad: !0 }); }
     finally { working.current = !1; }
   }
-  let accept = a => vpTry(setBusy, async () => {
-    let next = structuredClone(s), was = next.assistant.agreements.find(x => x.personKey === a.personKey);
-    next.assistant.agreements = [...next.assistant.agreements.filter(x => x.personKey !== a.personKey), { ...a, id: was?.id || crypto.randomUUID() }];
-    await save(U.parse(next), `Accordo con ${a.name} salvato`) && setOffers(o => o.filter(x => x !== a));
-  });
   let label = { fermo: SR ? `Tocca e parla` : `Scrivi qui sotto`, ascolta: live || `Ti ascolto…`, pensa: `Ci penso…`, parla: `Tocca per fermarmi` }[state];
   let tips = [`Fammi il punto`, `Chi devo pagare?`, `Cosa devo pagare questa settimana?`, `Quanto avrò a fine mese?`, `Aggiungi uscita di 200 euro per idraulico venerdì`];
   return vpEl(`main`, { className: `page vp-ai` },
     vpEl(`section`, { className: `vp-stage is-` + state },
-      vpEl(`div`, { className: `vp-aihead` }, vpEl(`span`, null, vpEl(`h1`, null, `Elemento`), vpEl(`small`, null, ai === null ? `mi collego…` : ai ? `pronto` : `rispondo sui tuoi numeri · ragionamento AI non collegato`)),
+      vpEl(`div`, { className: `vp-aihead` }, vpEl(`span`, null, vpEl(`h1`, null, `Elemento`), vpEl(`small`, null, ai === null ? `mi collego…` : ai ? `pronto · ragiono con Claude` : `rispondo sui tuoi numeri · ragionamento AI non collegato`)),
         vpEl(`button`, { className: `vp-voice`, 'aria-pressed': voice, onClick: () => { let v = !voice; setVoice(v); v || (window.speechSynthesis?.cancel(), state === `parla` && setState(`fermo`)); try { localStorage.setItem(`vp-voce`, v ? `si` : `no`); } catch {} } }, voice ? `Voce accesa` : `Voce spenta`)),
       vpEl(`button`, { className: `vp-orb`, onClick: tap, 'aria-label': state === `ascolta` ? `Ho finito di parlare` : state === `parla` ? `Ferma la voce` : `Parla con Elemento` }, vpEl(`i`), vpEl(`i`), vpEl(`i`), vpEl(`span`, null, state === `ascolta` || state === `parla` ? vpEl(`em`, { className: `vp-bars` }, [0, 1, 2, 3, 4].map(k => vpEl(`b`, { key: k }))) : vpEl(VpMic, { size: 44 }))),
       vpEl(`p`, { className: `vp-live`, role: `status` }, label),
       err && vpEl(`p`, { className: `vp-aierr`, role: `alert` }, err),
-      pend?.ready && state !== `pensa` && vpEl(`div`, { className: `vp-confirm` }, vpEl(`span`, null, vpEl(`small`, null, pend.dir === `in` ? `Entrata prevista` : `Uscita prevista`), vpEl(`b`, null, pend.label), vpEl(`small`, null, vpSayDay(pend.date))), vpEl(`strong`, { className: `num` }, (pend.dir === `in` ? `+` : `−`) + Y(pend.amount)),
+      pend?.ready && state !== `pensa` && vpEl(`div`, { className: `vp-confirm` }, vpEl(`span`, null, vpEl(`small`, null, pend.move ? `Sposta a` : pend.dir === `in` ? `Entrata prevista` : `Uscita prevista`), vpEl(`b`, null, pend.label), vpEl(`small`, null, vpSayDay(pend.date))), vpEl(`strong`, { className: `num` }, (pend.dir === `in` ? `+` : `−`) + Y(pend.amount)),
         vpEl(`button`, { onClick: () => ask(`no`) }, `No`), vpEl(`button`, { className: `yes`, onClick: () => ask(`sì`) }, `Conferma`)),
       vpEl(`div`, { className: `vp-tips` }, tips.map(k => vpEl(`button`, { key: k, disabled: state === `pensa`, onClick: () => { rec.current?.abort(); hands.current = !1; ask(k); } }, k)))),
     vpEl(`section`, { className: `card vp-chat` },
       vpEl(`div`, { ref: log, className: `vp-log`, role: `log`, 'aria-label': `Conversazione` }, !all.length && vpEl(`p`, { className: `empty` }, `Chiedimi dei soldi, del personale o di una serata.`),
-        all.map(m => vpEl(`div`, { key: m.id, className: `vp-msg ` + m.who + (m.bad ? ` bad` : ``) }, m.text, m.link && vpEl(`a`, { href: `#/` + m.link }, `Apri ${vpPages.find(p => p[1] === m.link)[2]}`))),
-        offers.map((a, i) => vpEl(`div`, { key: i, className: `vp-msg lui` }, `Accordo proposto con ${a.name}: ${a.terms}`, vpEl(`button`, { className: `btn sm primary`, disabled: busy, onClick: () => accept(a) }, `Salva accordo`)))),
+        all.map(m => vpEl(`div`, { key: m.id, className: `vp-msg ` + m.who + (m.bad ? ` bad` : ``) }, m.text, m.link && vpEl(`a`, { href: `#/` + m.link }, `Apri ${vpPages.find(p => p[1] === m.link)[2]}`)))),
       vpEl(`form`, { className: `vp-write`, onSubmit: e => { e.preventDefault(); rec.current?.abort(); hands.current = !1; ask(text); } },
         vpEl(`input`, { value: text, maxLength: 6e3, placeholder: `Oppure scrivi…`, 'aria-label': `Scrivi a Elemento`, onChange: e => setText(e.target.value) }), vpEl(`button`, { className: `btn primary`, disabled: !text.trim() || state === `pensa` }, `Invia`)),
-      vpEl(`p`, { className: `vp-note` }, `Non fa pagamenti e chiede sempre conferma prima di aggiungere qualcosa. L'ascolto usa il servizio vocale del telefono o del browser.`)));
+      vpEl(`p`, { className: `vp-note` }, `Non fa pagamenti e chiede sempre conferma prima di aggiungere o spostare qualcosa. Per ragionare manda a Claude un riassunto dei conti, con nomi e importi. L'ascolto usa il servizio vocale del telefono o del browser.`)));
 }

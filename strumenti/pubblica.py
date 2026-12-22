@@ -14,6 +14,7 @@ from pathlib import Path
 SITE = 'e1384a96-99ab-46ae-9b48-48ac7cdc346a'
 URL = 'https://elemento-viper-club.netlify.app'
 ROOT = Path(__file__).resolve().parent.parent / 'sito'
+PRONTE = ROOT.parent / 'funzioni' / 'pronte'  # create da «npm run zip»; se mancano, la funzione claude già online resta com'è
 
 
 def api(method, path, data=None, ct='application/json'):
@@ -35,6 +36,22 @@ def login_ok():
     except urllib.error.HTTPError as e:
         return e.code == 401
     except OSError:
+        return False
+
+
+def claude_ok():
+    """La funzione risponde, è collegata a Claude e senza PIN non lascia passare."""
+    try:
+        with urllib.request.urlopen(URL + '/api/claude', timeout=20) as r:
+            if json.loads(r.read()) != {'configured': True}:
+                return False
+        req = urllib.request.Request(URL + '/api/claude', data=b'{"message":"x","situazione":""}', method='POST',
+                                     headers={'Content-Type': 'application/json', 'Origin': URL, 'Cookie': 'prova=no'})
+        urllib.request.urlopen(req, timeout=20)
+        return False
+    except urllib.error.HTTPError as e:
+        return e.code == 401
+    except (OSError, ValueError):
         return False
 
 
@@ -75,29 +92,46 @@ sha = {p: hashlib.sha1(d).hexdigest() for p, d in data.items()}
 minuscoli = {p.lower() for p in sha}
 files = {p: v for p, v in files.items() if p.lower() not in minuscoli}
 files.update(sha)
-fn = base['available_functions']
+nuova = None
+if (PRONTE / 'claude.json').exists():
+    info, zipf = json.loads((PRONTE / 'claude.json').read_text()), (PRONTE / 'claude.zip').read_bytes()
+    nuova = hashlib.sha256(zipf).hexdigest()
+    if nuova in {f['d'] for f in base['available_functions']}:
+        nuova = None
+fn = [f for f in base['available_functions'] if not (nuova and f['n'] == 'claude')]
 body = {
     'files': files, 'draft': BOZZA,
     'functions': {f['n']: f['d'] for f in fn},
     'functions_config': {f['n']: config(f) for f in fn},
     'function_schedules': base.get('function_schedules') or [{'name': 'notion-retry', 'cron': '*/5 * * * *'}],
 }
+if nuova:
+    body['functions']['claude'] = nuova
+    body['functions_config']['claude'] = {
+        'priority': info['priority'], 'build_data': info['buildData'],
+        'routes': [{'pattern': r['pattern'], 'literal': r['literal'], 'methods': r['methods']} for r in info['routes']]}
 dep = api('POST', f'/sites/{SITE}/deploys', json.dumps(body).encode())
-if dep.get('required_functions'):
+# Il codice delle altre funzioni non c'è: se Netlify chiede anche quelle non si può pubblicare.
+if set(dep.get('required_functions') or []) - {nuova}:
     raise SystemExit('Netlify chiede di ricaricare le funzioni: mi fermo, online resta la versione di prima.')
 print('creata', dep['id'], dep.get('context'))
 by_sha = {s: p for p, s in sha.items()}
 for s in dep.get('required') or []:
     api('PUT', f"/deploys/{dep['id']}/files{by_sha[s]}", data[by_sha[s]], 'application/octet-stream')
     print('caricato', by_sha[s])
-for _ in range(20):
+if nuova and nuova in (dep.get('required_functions') or []):
+    api('PUT', f"/deploys/{dep['id']}/functions/claude?runtime={info['runtimeVersion']}&invocation_mode={info['invocationMode']}", zipf, 'application/octet-stream')
+    print('caricata la funzione claude')
+for _ in range(40):
     stato = api('GET', f"/deploys/{dep['id']}")
     if stato['state'] in ('ready', 'error'):
         break
     time.sleep(2)
 if stato['state'] != 'ready':
     raise SystemExit(f"Stato {stato['state']}: online resta la versione di prima ({prima}).")
-diverse = uguali(base, stato)
+diverse = [n for n in uguali(base, stato) if not (nuova and n == 'claude')]
+if nuova:
+    print('claude:', [(f['r'], f['bd'], f['im'], f.get('ro')) for f in stato['available_functions'] if f['n'] == 'claude'])
 print('funzioni diverse dalla versione di prima:', diverse or 'nessuna')
 if BOZZA:
     raise SystemExit('Solo bozza: online non è cambiato niente.')
@@ -105,7 +139,7 @@ ok = False
 for _ in range(4):
     time.sleep(4)
     online = api('GET', f'/sites/{SITE}')['published_deploy']['id']
-    ok = not diverse and online == dep['id'] and login_ok()
+    ok = not diverse and online == dep['id'] and login_ok() and claude_ok()
     if ok:
         break
 if not ok:
